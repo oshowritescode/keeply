@@ -68,6 +68,18 @@ const state = {
   promptHandler: null,
   promptValidator: null,
   confirmHandler: null,
+  cloud: {
+    available: false,
+    configured: false,
+    authenticated: false,
+    ready: false,
+    syncing: false,
+    dirty: false,
+    status: 'offline',
+    label: '',
+    lastRemoteUpdatedAt: 0,
+    uploadingIds: new Set(),
+  },
   composer: {
     open: false,
     mode: 'text',
@@ -87,6 +99,9 @@ let toastTimer = null;
 let toastActionHandler = null;
 let filesDbPromise = null;
 let attachmentCleanupTimer = null;
+let cloudSyncTimer = null;
+let cloudSyncTimerActive = false;
+let lastCloudFocusCheck = 0;
 const recentAttachmentWrites = new Map();
 
 /* ============================================================
@@ -238,6 +253,7 @@ function loadProfiles() {
 function saveProfiles() {
   try {
     localStorage.setItem(STORAGE.profiles, JSON.stringify(state.profiles));
+    if (state.cloud.authenticated && state.cloud.ready) scheduleCloudSync();
   } catch (error) {
     console.error('Could not save profiles', error);
     showToast('Could not save profiles. Browser storage may be full.');
@@ -274,6 +290,8 @@ function normalizeAttachment(attachment) {
     mime: typeof attachment.mime === 'string' ? attachment.mime : 'application/octet-stream',
     size: Number(attachment.size) || 0,
     thumbnail: typeof attachment.thumbnail === 'string' ? attachment.thumbnail : null,
+    storage: attachment.storage === 'cloud' ? 'cloud' : 'local',
+    chunks: attachment.storage === 'cloud' ? Math.max(1, Math.min(12, Number(attachment.chunks) || 1)) : undefined,
     createdAt: attachment.createdAt || Date.now(),
   };
 }
@@ -342,6 +360,7 @@ function persist(immediate = false) {
   const write = () => {
     try {
       localStorage.setItem(STORAGE.data(profileId), serialized);
+      if (state.cloud.authenticated && state.cloud.ready) scheduleCloudSync();
     } catch (error) {
       console.error('Could not save notes', error);
       showToast('Storage is full. Try removing an image or some old notes.');
@@ -556,7 +575,7 @@ function init() {
   bindEvents();
   updateThemeButtons();
   updateSearchClear();
-  renderProfilePicker();
+  initCloud();
 }
 
 /* ============================================================
@@ -586,6 +605,569 @@ function toggleTheme() {
   closePopovers();
   applyTheme(state.theme === 'dark' ? 'light' : 'dark');
   if (state.activeProfileId) renderAll();
+}
+
+/* ============================================================
+   Cloud boot, login and sync
+   ============================================================ */
+function isLocalOrigin() {
+  return location.protocol === 'file:'
+    || ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+}
+
+function hideBoot() {
+  const boot = $('#boot-view');
+  if (boot) boot.hidden = true;
+}
+
+function setProfileChrome() {
+  const footText = $('#profile-foot-text');
+  if (footText) {
+    footText.textContent = state.cloud.authenticated
+      ? 'Synced to your private cloud drive.'
+      : 'Everything is saved privately in this browser.';
+  }
+  const bar = $('#profile-cloud-bar');
+  if (bar) bar.hidden = !state.cloud.authenticated;
+  updateCloudStatus();
+}
+
+function updateCloudStatus(label, status) {
+  if (typeof label === 'string') state.cloud.label = label;
+  if (typeof status === 'string') state.cloud.status = status;
+
+  const element = $('#cloud-status');
+  if (element) {
+    if (!state.cloud.authenticated) {
+      element.hidden = true;
+    } else {
+      element.hidden = false;
+      element.dataset.state = state.cloud.status || 'synced';
+      element.innerHTML = '<span class="cloud-dot" aria-hidden="true"></span><span></span>';
+      element.lastElementChild.textContent = state.cloud.label || 'Cloud synced';
+    }
+  }
+
+  const bar = $('#profile-cloud-bar');
+  if (bar) {
+    bar.hidden = !state.cloud.authenticated;
+    if (state.cloud.authenticated) {
+      bar.dataset.state = state.cloud.status || 'synced';
+      const labelElement = $('#profile-cloud-label');
+      if (labelElement) labelElement.textContent = state.cloud.label || 'Private cloud drive';
+    }
+  }
+}
+
+function showCloudLogin(message) {
+  state.cloud.authenticated = false;
+  state.cloud.ready = false;
+  state.cloud.dirty = false;
+  state.cloud.syncing = false;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = null;
+  closePopovers();
+  closeSidebar();
+
+  $('#boot-view').hidden = true;
+  $('#profile-view').hidden = true;
+  $('#app-view').hidden = true;
+  $('#cloud-view').hidden = false;
+
+  const error = $('#cloud-login-error');
+  if (error) {
+    error.textContent = message || '';
+    error.hidden = !message;
+  }
+  const input = $('#cloud-password');
+  if (input) {
+    input.value = '';
+    window.setTimeout(() => input.focus(), 80);
+  }
+  setProfileChrome();
+  updateCloudStatus();
+  document.title = 'Keeply — Sign in';
+}
+
+function enterLocalMode() {
+  state.cloud.available = false;
+  state.cloud.configured = false;
+  state.cloud.authenticated = false;
+  state.cloud.ready = false;
+  state.cloud.dirty = false;
+  $('#cloud-view').hidden = true;
+  $('#boot-view').hidden = true;
+  $('#profile-view').hidden = false;
+  $('#app-view').hidden = true;
+  setProfileChrome();
+  renderProfilePicker();
+}
+
+function showProfileView() {
+  $('#boot-view').hidden = true;
+  $('#cloud-view').hidden = true;
+  $('#app-view').hidden = true;
+  $('#profile-view').hidden = false;
+  setProfileChrome();
+  renderProfilePicker();
+}
+
+async function initCloud() {
+  try {
+    const response = await fetch('/api/session', {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+
+    if (response.status === 404) {
+      enterLocalMode();
+      return;
+    }
+    if (!response.ok) throw new Error(`Cloud session failed with ${response.status}`);
+
+    const session = await response.json();
+    state.cloud.available = Boolean(session.cloud);
+    state.cloud.configured = Boolean(session.configured);
+
+    if (!state.cloud.available || !state.cloud.configured) {
+      enterLocalMode();
+      return;
+    }
+
+    if (session.authenticated) {
+      await loadCloudDrive(false);
+    } else {
+      showCloudLogin();
+    }
+  } catch (error) {
+    console.error(error);
+    if (isLocalOrigin()) enterLocalMode();
+    else showCloudLogin('Cloud is unreachable. Check your connection and reload.');
+  } finally {
+    hideBoot();
+  }
+}
+
+async function submitCloudLogin(event) {
+  event.preventDefault();
+  const input = $('#cloud-password');
+  const button = $('#cloud-login-submit');
+  const error = $('#cloud-login-error');
+  const password = input ? input.value : '';
+  if (!password) {
+    if (input) input.focus();
+    return;
+  }
+
+  if (error) error.hidden = true;
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Opening…';
+  }
+
+  try {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password }),
+    });
+
+    if (!response.ok) {
+      if (error) {
+        error.textContent = response.status === 429
+          ? 'Too many attempts. Wait a few minutes and try again.'
+          : response.status === 401
+            ? 'That password did not work.'
+            : 'Could not open the drive. Please try again.';
+        error.hidden = false;
+      }
+      if (input) {
+        input.focus();
+        input.select();
+      }
+      return;
+    }
+
+    const opened = await loadCloudDrive(true);
+    if (opened) {
+      showToast('Cloud drive connected.');
+    } else if (error) {
+      error.textContent = 'Signed in, but the drive could not be loaded. Reload to try again.';
+      error.hidden = false;
+    }
+  } catch (requestError) {
+    console.error(requestError);
+    if (error) {
+      error.textContent = 'Could not reach the cloud. Check your connection and try again.';
+      error.hidden = false;
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = 'Open my drive';
+    }
+  }
+}
+
+async function loadCloudDrive(notify) {
+  const response = await fetch('/api/drive', {
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+
+  if (response.status === 401) {
+    showCloudLogin('Your session expired. Sign in again.');
+    return false;
+  }
+  if (!response.ok) throw new Error(`Cloud drive failed with ${response.status}`);
+
+  const drive = await response.json();
+  const profiles = Array.isArray(drive.profiles) ? drive.profiles : [];
+  const cloudEmpty = profiles.length === 0;
+
+  state.cloud.authenticated = true;
+  state.cloud.ready = true;
+  state.cloud.status = 'synced';
+  state.cloud.label = 'Cloud synced';
+  state.cloud.lastRemoteUpdatedAt = Number(drive.updatedAt) || 0;
+
+  if (cloudEmpty) {
+    const localProfiles = loadProfiles();
+    if (localProfiles.length) {
+      state.profiles = localProfiles;
+      const pushed = await pushCloudDrive();
+      if (pushed && notify) showToast('Your local profiles were copied to the cloud.');
+    } else {
+      applyCloudDrive({ version: 1, profiles: [], data: {}, updatedAt: 0 }, { showPicker: true });
+    }
+  } else {
+    applyCloudDrive(drive, { showPicker: true });
+  }
+
+  $('#cloud-view').hidden = true;
+  $('#boot-view').hidden = true;
+  $('#profile-view').hidden = false;
+  $('#app-view').hidden = true;
+  setProfileChrome();
+  renderProfilePicker();
+  document.title = 'Keeply — Your personal drive';
+  window.setTimeout(migrateLocalAttachmentsToCloud, 800);
+  return true;
+}
+
+async function migrateLocalAttachmentsToCloud() {
+  if (!state.cloud.authenticated || !state.cloud.ready) return;
+  if (state.activeProfileId || state.composer.open || document.querySelector('dialog[open]')) return;
+
+  const profiles = loadProfiles();
+  let converted = 0;
+  let skipped = 0;
+
+  for (const profile of profiles) {
+    const data = loadData(profile.id);
+    let changed = false;
+
+    for (const note of data.notes) {
+      for (const attachment of note.attachments || []) {
+        if (attachment.kind !== 'file' || attachment.storage === 'cloud') continue;
+        try {
+          const file = await getAttachmentFile(profile.id, attachment.id);
+          if (!file) {
+            skipped += 1;
+            continue;
+          }
+
+          state.cloud.uploadingIds.add(attachment.id);
+          const chunks = await uploadCloudFile(file, attachment.id, attachment.name);
+          attachment.storage = 'cloud';
+          attachment.chunks = chunks;
+          changed = true;
+          converted += 1;
+          state.cloud.uploadingIds.delete(attachment.id);
+          localStorage.setItem(STORAGE.data(profile.id), JSON.stringify(data));
+        } catch (error) {
+          console.error('Could not move attachment to cloud', error);
+          state.cloud.uploadingIds.delete(attachment.id);
+          skipped += 1;
+        }
+      }
+    }
+
+    if (changed) {
+      try {
+        localStorage.setItem(STORAGE.data(profile.id), JSON.stringify(data));
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  }
+
+  if (converted) {
+    scheduleCloudSync(500);
+    showToast(`Moved ${plural(converted, 'attachment', 'attachments')} to the cloud${skipped ? `; ${skipped} stayed on this device` : ''}.`);
+  }
+}
+
+function applyCloudDrive(drive, options = {}) {
+  const profiles = Array.isArray(drive.profiles) ? drive.profiles : [];
+  const data = drive.data && typeof drive.data === 'object' && !Array.isArray(drive.data) ? drive.data : {};
+  const ids = new Set(profiles.map((profile) => profile.id));
+  const prefix = STORAGE.data('');
+
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    const key = localStorage.key(index);
+    if (key && key.startsWith(prefix) && !ids.has(key.slice(prefix.length))) {
+      localStorage.removeItem(key);
+    }
+  }
+
+  localStorage.setItem(STORAGE.profiles, JSON.stringify(profiles));
+  profiles.forEach((profile) => {
+    const profileData = data[profile.id] && typeof data[profile.id] === 'object'
+      ? data[profile.id]
+      : { notes: [], folders: [] };
+    localStorage.setItem(STORAGE.data(profile.id), JSON.stringify(profileData));
+  });
+
+  state.profiles = loadProfiles();
+  state.cloud.lastRemoteUpdatedAt = Number(drive.updatedAt) || Date.now();
+  state.cloud.status = 'synced';
+  state.cloud.label = 'Cloud synced';
+
+  if (options.showPicker || !state.activeProfileId || !ids.has(state.activeProfileId)) {
+    state.activeProfileId = null;
+    state.data = { notes: [], folders: [] };
+    state.view = 'notes';
+    state.folderId = null;
+    state.search = '';
+    const search = $('#search-input');
+    if (search) search.value = '';
+    updateSearchClear();
+    resetComposer();
+    if ($('#editor-dialog').open) {
+      state.editingNoteId = null;
+      closeEditor();
+    }
+    $('#app-view').hidden = true;
+    $('#profile-view').hidden = false;
+    setProfileChrome();
+    renderProfilePicker();
+  } else {
+    state.data = loadData(state.activeProfileId);
+    if (state.view === 'folder' && !getFolder(state.folderId)) {
+      state.view = 'notes';
+      state.folderId = null;
+    }
+    renderAll();
+  }
+
+  setProfileChrome();
+  updateCloudStatus();
+}
+
+function buildCloudDrive() {
+  if (state.activeProfileId) {
+    try {
+      localStorage.setItem(STORAGE.data(state.activeProfileId), JSON.stringify(state.data));
+    } catch (error) {
+      console.error('Could not persist active profile before cloud sync', error);
+    }
+  }
+
+  const profiles = loadProfiles();
+  const data = {};
+  profiles.forEach((profile) => {
+    data[profile.id] = loadData(profile.id);
+  });
+
+  const pendingFileIds = new Set();
+  (state.composer.attachments || []).forEach((attachment) => {
+    if (attachment.kind === 'file' && attachment.storage === 'cloud') pendingFileIds.add(attachment.id);
+  });
+  state.cloud.uploadingIds.forEach((id) => pendingFileIds.add(id));
+
+  return {
+    version: 1,
+    updatedAt: Date.now(),
+    profiles,
+    data,
+    pendingFileIds: Array.from(pendingFileIds),
+  };
+}
+
+async function pushCloudDrive() {
+  if (!state.cloud.authenticated || !state.cloud.ready) return false;
+  if (state.cloud.syncing) {
+    state.cloud.dirty = true;
+    return false;
+  }
+
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = null;
+  state.cloud.syncing = true;
+  state.cloud.dirty = false;
+  updateCloudStatus('Saving…', 'saving');
+
+  let success = false;
+  try {
+    const drive = buildCloudDrive();
+    const response = await fetch('/api/drive', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(drive),
+    });
+
+    if (response.status === 401) {
+      handleCloudUnauthorized('Your session expired. Sign in again.');
+      return false;
+    }
+    if (response.status === 413) {
+      state.cloud.dirty = true;
+      state.cloud.status = 'error';
+      updateCloudStatus('Cloud data too large', 'error');
+      showToast('Cloud data is too large. Remove some attachments and try again.');
+      return false;
+    }
+    if (!response.ok) throw new Error(`Sync failed with ${response.status}`);
+
+    const result = await response.json();
+    state.cloud.lastRemoteUpdatedAt = Number(result.updatedAt) || Date.now();
+    state.cloud.status = 'synced';
+    state.cloud.label = 'Cloud synced';
+    updateCloudStatus('Cloud synced', 'synced');
+    success = true;
+    return true;
+  } catch (error) {
+    console.error(error);
+    state.cloud.dirty = true;
+    state.cloud.status = 'error';
+    state.cloud.label = 'Sync failed';
+    updateCloudStatus('Sync failed', 'error');
+    showToast('Cloud sync failed. Your changes are still saved in this browser.');
+    return false;
+  } finally {
+    state.cloud.syncing = false;
+    if (success && state.cloud.dirty) scheduleCloudSync(800);
+  }
+}
+
+function scheduleCloudSync(delay = 1400) {
+  if (!state.cloud.authenticated || !state.cloud.ready) return;
+  state.cloud.dirty = true;
+  updateCloudStatus('Saving…', 'saving');
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = window.setTimeout(() => {
+    cloudSyncTimer = null;
+    pushCloudDrive();
+  }, delay);
+}
+
+async function refreshCloudDrive(manual = false) {
+  if (!state.cloud.authenticated || !state.cloud.ready) return false;
+  if (state.cloud.syncing || state.cloud.dirty || cloudSyncTimer) {
+    if (manual) showToast('Still saving your latest changes. Try again in a moment.');
+    return false;
+  }
+  if (state.composer.open || document.querySelector('dialog[open]')) {
+    if (manual) showToast('Close the open note first.');
+    return false;
+  }
+
+  try {
+    const response = await fetch('/api/drive', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (response.status === 401) {
+      handleCloudUnauthorized('Your session expired. Sign in again.');
+      return false;
+    }
+    if (!response.ok) throw new Error(`Refresh failed with ${response.status}`);
+
+    const drive = await response.json();
+    if (!Array.isArray(drive.profiles)) throw new Error('Invalid cloud drive');
+    if (!manual && Number(drive.updatedAt) === state.cloud.lastRemoteUpdatedAt) return true;
+    if (!drive.profiles.length) {
+      if (manual) showToast('The cloud drive is empty.');
+      return false;
+    }
+
+    applyCloudDrive(drive, { showPicker: false });
+    if (manual) showToast('Cloud drive refreshed.');
+    return true;
+  } catch (error) {
+    console.error(error);
+    if (manual) showToast('Could not refresh from the cloud.');
+    return false;
+  }
+}
+
+function handleCloudUnauthorized(message = 'Your session expired. Sign in again.') {
+  state.cloud.authenticated = false;
+  state.cloud.ready = false;
+  state.cloud.dirty = false;
+  state.cloud.syncing = false;
+  state.cloud.uploadingIds.clear();
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = null;
+  closePopovers();
+
+  if (state.composer.open) closeComposer(true, false);
+  if ($('#editor-dialog').open) {
+    state.editingNoteId = null;
+    closeEditor();
+  }
+
+  state.activeProfileId = null;
+  state.data = { notes: [], folders: [] };
+  state.profiles = loadProfiles();
+
+  $('#app-view').hidden = true;
+  $('#profile-view').hidden = true;
+  $('#boot-view').hidden = true;
+  showCloudLogin(message);
+}
+
+async function logoutCloud() {
+  if (state.cloud.authenticated && (state.cloud.dirty || state.cloud.syncing || cloudSyncTimer)) {
+    await pushCloudDrive();
+  }
+  closePopovers();
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = null;
+  state.cloud.authenticated = false;
+  state.cloud.ready = false;
+  state.cloud.dirty = false;
+  state.cloud.syncing = false;
+  state.cloud.uploadingIds.clear();
+  state.activeProfileId = null;
+  state.data = { notes: [], folders: [] };
+
+  try {
+    await fetch('/api/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+  } catch (error) {
+    console.error(error);
+  }
+
+  $('#app-view').hidden = true;
+  $('#profile-view').hidden = true;
+  showCloudLogin('You are signed out.');
+}
+
+function maybeRefreshCloud() {
+  if (document.visibilityState === 'hidden') return;
+  if (Date.now() - lastCloudFocusCheck < 4000) return;
+  lastCloudFocusCheck = Date.now();
+  if (!state.cloud.authenticated || !state.cloud.ready) return;
+  if (state.cloud.syncing || state.cloud.dirty || cloudSyncTimer) return;
+  if (state.composer.open || document.querySelector('dialog[open]')) return;
+  refreshCloudDrive(false);
 }
 
 /* ============================================================
@@ -638,6 +1220,7 @@ function renderProfilePicker() {
   }
 
   document.title = 'Keeply — Your personal drive';
+  setProfileChrome();
 }
 
 function openNewProfilePrompt() {
@@ -735,20 +1318,27 @@ function openAccountMenu(anchor) {
   if (!profile) return;
   const [from, to] = avatarGradient(profile);
   const theme = state.theme;
+  const cloud = state.cloud.authenticated;
 
   openPopover(anchor, `
     <div class="menu-head">
       <span class="avatar avatar-sm" style="--avatar-a:${from};--avatar-b:${to}">${esc(initials(profile.name))}</span>
       <div class="menu-head-text">
         <strong>${esc(profile.name)}</strong>
-        <span>Personal space</span>
+        <span>${cloud ? 'Private cloud drive' : 'Personal space'}</span>
       </div>
     </div>
     <div class="menu-divider"></div>
     <button class="menu-item" data-act="switch-profile">${icon('switch')}<span>Switch profile</span></button>
     <button class="menu-item" data-act="toggle-theme">${icon(theme === 'dark' ? 'sun' : 'moon')}<span>${theme === 'dark' ? 'Light mode' : 'Dark mode'}</span></button>
+    ${cloud ? `
+      <div class="menu-divider"></div>
+      <button class="menu-item" data-act="cloud-refresh">${icon('restore')}<span>Refresh from cloud</span></button>
+      <button class="menu-item" data-act="cloud-logout">${icon('switch')}<span>Sign out of cloud</span></button>
+    ` : ''}
     <div class="menu-divider"></div>
     <button class="menu-item" data-act="export-profile">${icon('download')}<span>Download notes data</span></button>
+    <button class="menu-item" data-act="import-data">${icon('file')}<span>Import notes data</span></button>
   `, { align: 'end' });
 }
 
@@ -818,7 +1408,7 @@ function renderSidebar() {
         <span class="avatar avatar-xs" style="--avatar-a:${from};--avatar-b:${to}">${esc(initials(profile.name))}</span>
         <div class="mini-profile-text">
           <span class="mini-name">${esc(profile.name)}</span>
-          <span class="mini-cap">Personal notes</span>
+          <span class="mini-cap">${state.cloud.authenticated ? 'Private cloud drive' : 'Personal notes'}</span>
         </div>
         <button class="icon-btn" data-act="switch-profile" aria-label="Switch profile" title="Switch profile">
           ${icon('switch')}
@@ -827,6 +1417,7 @@ function renderSidebar() {
   } else {
     $('#sidebar-foot').innerHTML = '';
   }
+  updateCloudStatus();
 }
 
 function renderMain() {
@@ -1347,7 +1938,10 @@ function closeComposer(save = true, render = true) {
   if (save) note = commitComposer();
   resetComposer();
   if (render) renderAll();
-  if (hadAttachments && profileId) scheduleAttachmentCleanup(profileId, 1400);
+  if (hadAttachments && profileId) {
+    scheduleAttachmentCleanup(profileId, 1400);
+    if (state.cloud.authenticated) scheduleCloudSync(900);
+  }
 }
 
 /* ============================================================
@@ -2228,6 +2822,76 @@ async function compressAttachmentImage(file) {
   }
 }
 
+function readBlobAsBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.slice(result.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(reader.error || new Error('Could not read file'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+async function uploadCloudFile(blob, fileId, label) {
+  const chunkSize = 2.4 * 1024 * 1024;
+  const totalChunks = Math.max(1, Math.ceil(blob.size / chunkSize));
+  showToast(`Uploading ${label}…`);
+
+  for (let index = 0; index < totalChunks; index += 1) {
+    const slice = blob.slice(index * chunkSize, Math.min(blob.size, (index + 1) * chunkSize));
+    const data = await readBlobAsBase64(slice);
+    const response = await fetch('/api/files/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ fileId, index, totalChunks, data }),
+    });
+
+    if (response.status === 401) {
+      handleCloudUnauthorized('Your session expired. Sign in again.');
+      throw new Error('unauthorized');
+    }
+    if (!response.ok) throw new Error(`Upload failed with ${response.status}`);
+    if (totalChunks > 1) showToast(`Uploading ${label}… ${index + 1}/${totalChunks}`);
+  }
+
+  return totalChunks;
+}
+
+async function downloadCloudFile(attachment, onProgress, isCancelled) {
+  const totalChunks = Math.max(1, Math.min(12, Number(attachment.chunks) || 1));
+  const parts = [];
+
+  for (let index = 0; index < totalChunks; index += 1) {
+    if (isCancelled && isCancelled()) throw new Error('cancelled');
+    const response = await fetch(`/api/files/chunk?fileId=${encodeURIComponent(attachment.id)}&index=${index}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (response.status === 401) {
+      handleCloudUnauthorized('Your session expired. Sign in again.');
+      throw new Error('unauthorized');
+    }
+    if (!response.ok) throw new Error(`Download failed with ${response.status}`);
+    const payload = await response.json();
+    parts.push(base64ToBytes(payload.data));
+    if (onProgress) onProgress(index + 1, totalChunks);
+  }
+
+  return new Blob(parts, { type: attachment.mime || 'application/octet-stream' });
+}
+
 async function handleFileInput(event) {
   const files = Array.from(event.target.files || []);
   event.target.value = '';
@@ -2235,6 +2899,7 @@ async function handleFileInput(event) {
   state.fileTarget = null;
   if (!files.length || !state.activeProfileId) return;
 
+  const cloud = state.cloud.authenticated && state.cloud.ready;
   const profileId = state.activeProfileId;
   const targetNoteId = target === 'editor' ? state.editingNoteId : null;
   if (target === 'composer' && !state.composer.open) return;
@@ -2259,6 +2924,14 @@ async function handleFileInput(event) {
       problems.push(`${file.name} is larger than 25 MB.`);
       continue;
     }
+    if (!file.size) {
+      problems.push(`${file.name} is empty.`);
+      continue;
+    }
+
+    let attachmentId = null;
+    let localStored = false;
+    let cloudTagged = false;
 
     try {
       let blob = file;
@@ -2277,8 +2950,16 @@ async function handleFileInput(event) {
         break;
       }
 
-      const attachmentId = uid();
-      await storeAttachmentFile(profileId, attachmentId, blob);
+      attachmentId = uid();
+      let chunks = null;
+      if (cloud) {
+        state.cloud.uploadingIds.add(attachmentId);
+        cloudTagged = true;
+        chunks = await uploadCloudFile(blob, attachmentId, file.name || 'file');
+      } else {
+        await storeAttachmentFile(profileId, attachmentId, blob);
+        localStored = true;
+      }
 
       const attachment = {
         id: attachmentId,
@@ -2287,12 +2968,18 @@ async function handleFileInput(event) {
         mime,
         size: blob.size,
         thumbnail,
+        storage: cloud ? 'cloud' : 'local',
         createdAt: Date.now(),
       };
+      if (cloud) attachment.chunks = chunks;
 
       if (target === 'composer') {
         if (!state.composer.open || state.activeProfileId !== profileId) {
-          await deleteAttachmentFile(profileId, attachmentId);
+          if (localStored) await deleteAttachmentFile(profileId, attachmentId);
+          if (cloud) {
+            state.cloud.uploadingIds.delete(attachmentId);
+            scheduleCloudSync(400);
+          }
           break;
         }
         state.composer.attachments.push(attachment);
@@ -2300,7 +2987,11 @@ async function handleFileInput(event) {
       } else {
         const currentNote = state.editingNoteId === targetNoteId ? getNote(targetNoteId) : null;
         if (!currentNote) {
-          await deleteAttachmentFile(profileId, attachmentId);
+          if (localStored) await deleteAttachmentFile(profileId, attachmentId);
+          if (cloud) {
+            state.cloud.uploadingIds.delete(attachmentId);
+            scheduleCloudSync(400);
+          }
           break;
         }
         currentNote.attachments.push(attachment);
@@ -2310,9 +3001,19 @@ async function handleFileInput(event) {
         renderEditorMeta();
       }
 
+      if (cloud) state.cloud.uploadingIds.delete(attachmentId);
+      cloudTagged = false;
       added += 1;
     } catch (error) {
       console.error(error);
+      if (attachmentId) {
+        if (cloudTagged) {
+          state.cloud.uploadingIds.delete(attachmentId);
+          scheduleCloudSync(600);
+        } else if (localStored) {
+          deleteAttachmentFile(profileId, attachmentId);
+        }
+      }
       problems.push(`Could not attach ${file.name}.`);
     }
   }
@@ -2331,7 +3032,13 @@ function removeComposerAttachment(attachmentId) {
   if (!attachment) return;
   state.composer.attachments = state.composer.attachments.filter((item) => item.id !== attachmentId);
   renderComposerAttachments();
-  if (attachment.kind === 'file') scheduleAttachmentCleanup(state.activeProfileId, 1200);
+  if (attachment.kind === 'file') {
+    if (attachment.storage === 'cloud') {
+      if (state.cloud.authenticated) scheduleCloudSync(700);
+    } else {
+      scheduleAttachmentCleanup(state.activeProfileId, 1200);
+    }
+  }
   showToast('Attachment removed.');
 }
 
@@ -2345,7 +3052,13 @@ function removeEditorAttachment(attachmentId) {
   persist();
   renderEditorAttachments();
   renderEditorMeta();
-  if (attachment.kind === 'file') scheduleAttachmentCleanup(state.activeProfileId, 1200);
+  if (attachment.kind === 'file') {
+    if (attachment.storage === 'cloud') {
+      if (state.cloud.authenticated) scheduleCloudSync(700);
+    } else {
+      scheduleAttachmentCleanup(state.activeProfileId, 1200);
+    }
+  }
   showToast('Attachment removed.');
 }
 
@@ -2422,6 +3135,31 @@ function revokeViewerUrl() {
   }
 }
 
+function showViewerBlob(blob, attachment, info) {
+  const url = URL.createObjectURL(blob);
+  state.viewerUrl = url;
+  const openLink = $('#viewer-open');
+  openLink.href = url;
+  openLink.hidden = false;
+  $('#viewer-meta').textContent = `${info.label} · ${formatBytes(attachment.size)}`;
+  const mime = blob.type || attachment.mime || '';
+  const body = $('#viewer-body');
+
+  if (info.type === 'image' || mime.startsWith('image/')) {
+    body.innerHTML = `<img src="${esc(url)}" alt="${esc(attachment.name)}" />`;
+  } else if (info.type === 'pdf' || mime === 'application/pdf') {
+    body.innerHTML = `<iframe src="${esc(url)}" title="${esc(attachment.name)}"></iframe>`;
+  } else {
+    body.innerHTML = `
+      <div class="viewer-empty">
+        ${icon('file')}
+        <h3>${esc(attachment.name)}</h3>
+        <p>This file can't be previewed here. Open it in a new tab to view or download it.</p>
+        <a class="text-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('download')}Open file</a>
+      </div>`;
+  }
+}
+
 async function openFileAttachment(attachmentId) {
   const profileId = state.activeProfileId;
   if (!profileId) return;
@@ -2444,37 +3182,32 @@ async function openFileAttachment(attachmentId) {
   if (!viewer.open) viewer.showModal();
 
   try {
-    const file = await getAttachmentFile(profileId, attachmentId);
+    let blob;
+    if (attachment.storage === 'cloud') {
+      if (!state.cloud.authenticated) {
+        body.innerHTML = `<div class="viewer-empty">${icon('lock')}<h3>Sign in required</h3><p>Sign in to open files from your cloud drive.</p></div>`;
+        return;
+      }
+      blob = await downloadCloudFile(attachment, (done, total) => {
+        if (requestToken !== state.viewerRequest) return;
+        $('#viewer-meta').textContent = `${info.label} · ${formatBytes(attachment.size)} · Downloading ${done}/${total}`;
+      }, () => requestToken !== state.viewerRequest || !viewer.open);
+    } else {
+      blob = await getAttachmentFile(profileId, attachmentId);
+    }
+
     if (requestToken !== state.viewerRequest || !viewer.open) return;
-    if (!file) {
+    if (!blob) {
       body.innerHTML = `<div class="viewer-empty">${icon('file')}<h3>File not available</h3><p>This attachment is no longer stored in this browser.</p></div>`;
       return;
     }
 
-    const url = URL.createObjectURL(file);
-    state.viewerUrl = url;
-    openLink.href = url;
-    openLink.hidden = false;
-    const mime = file.type || attachment.mime || '';
-
-    if (info.type === 'image' || mime.startsWith('image/')) {
-      body.innerHTML = `<img src="${esc(url)}" alt="${esc(attachment.name)}" />`;
-    } else if (info.type === 'pdf' || mime === 'application/pdf') {
-      body.innerHTML = `<iframe src="${esc(url)}" title="${esc(attachment.name)}"></iframe>`;
-    } else {
-      body.innerHTML = `
-        <div class="viewer-empty">
-          ${icon('file')}
-          <h3>${esc(attachment.name)}</h3>
-          <p>This file can't be previewed here. Open it in a new tab to view or download it.</p>
-          <a class="text-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('download')}Open file</a>
-        </div>`;
-    }
+    showViewerBlob(blob, attachment, info);
   } catch (error) {
+    if (error && (error.message === 'cancelled' || error.message === 'unauthorized')) return;
+    if (requestToken !== state.viewerRequest) return;
     console.error(error);
-    if (requestToken === state.viewerRequest) {
-      body.innerHTML = `<div class="viewer-empty">${icon('file')}<h3>Could not open file</h3><p>Try again, or re-attach the file.</p></div>`;
-    }
+    body.innerHTML = `<div class="viewer-empty">${icon('file')}<h3>Could not open file</h3><p>Try again, or re-attach the file.</p></div>`;
   }
 }
 
@@ -2572,6 +3305,67 @@ function exportProfile() {
   if (state.activeProfileId) renderAll();
 }
 
+async function handleImportInput(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) {
+    showToast('That import file is too large.');
+    return;
+  }
+
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || !Array.isArray(parsed.notes)) throw new Error('Not a Keeply export');
+
+    const baseName = String((parsed.profile && parsed.profile.name) || parsed.name || 'Imported').trim() || 'Imported';
+    const profiles = loadProfiles();
+    let name = baseName;
+    let suffix = 2;
+    while (profiles.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+      name = `${baseName} ${suffix}`;
+      suffix += 1;
+    }
+
+    const folders = Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolder) : [];
+    const folderIds = new Set(folders.map((folder) => folder.id));
+    let skippedFiles = 0;
+
+    const notes = parsed.notes.map(normalizeNote).map((note) => {
+      const attachments = (note.attachments || []).filter((attachment) => {
+        if (attachment.kind === 'file') {
+          skippedFiles += 1;
+          return false;
+        }
+        return true;
+      });
+      return {
+        ...note,
+        folderId: note.folderId && folderIds.has(note.folderId) ? note.folderId : null,
+        attachments,
+      };
+    });
+
+    const profile = {
+      id: uid(),
+      name,
+      colorIndex: profiles.length % AVATAR_COLORS.length,
+      createdAt: Date.now(),
+    };
+    profiles.push(profile);
+    state.profiles = profiles;
+    saveProfiles();
+    localStorage.setItem(STORAGE.data(profile.id), JSON.stringify({ notes, folders }));
+
+    if (state.cloud.authenticated && state.cloud.ready) scheduleCloudSync(800);
+    renderProfilePicker();
+    showToast(`Imported “${name}” with ${plural(notes.length, 'note', 'notes')}${skippedFiles ? ` (${skippedFiles} file attachments skipped)` : ''}.`);
+  } catch (error) {
+    console.error(error);
+    showToast('That file is not a valid Keeply export.');
+  }
+}
+
 /* ============================================================
    Action dispatch
    ============================================================ */
@@ -2604,6 +3398,15 @@ function handleAction(action, element) {
       break;
     case 'export-profile':
       exportProfile();
+      break;
+    case 'cloud-refresh':
+      refreshCloudDrive(true);
+      break;
+    case 'cloud-logout':
+      logoutCloud();
+      break;
+    case 'import-data':
+      $('#import-input').click();
       break;
 
     /* navigation */
@@ -3113,6 +3916,18 @@ function bindEvents() {
   $('#link-url').addEventListener('input', () => {
     $('#link-url').classList.remove('invalid');
     $('#link-error').hidden = true;
+  });
+
+  /* Cloud login and sync */
+  $('#cloud-login-form').addEventListener('submit', submitCloudLogin);
+  $('#cloud-password').addEventListener('input', () => {
+    const error = $('#cloud-login-error');
+    if (error) error.hidden = true;
+  });
+  $('#import-input').addEventListener('change', handleImportInput);
+  window.addEventListener('focus', maybeRefreshCloud);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') maybeRefreshCloud();
   });
 
   /* Toast action */

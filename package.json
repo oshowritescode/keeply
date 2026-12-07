@@ -1,10 +1,13 @@
 {
   "name": "keeply",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "A personal notes drive with separate profiles, folders, checklists and Keep-style notes.",
+  "description": "A personal notes and file drive with profiles, folders, photos, PDFs, video links and optional cloud sync.",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
   }
 }
