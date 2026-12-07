@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="Keeply — a personal drive with separate profiles, folders, notes, photos, PDFs and video links." />
+  <title>Keeply — Your personal drive</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fff8e1'/%3E%3Cpath d='M16 6a7 7 0 0 0-4.2 12.6c.7.5 1.2 1.4 1.2 2.4h6c0-1 .5-1.9 1.2-2.4A7 7 0 0 0 16 6Z' fill='%23fbbc04'/%3E%3Cpath d='M12 24h8M13.5 27h5' stroke='%235f6368' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('keeply.theme.v1');
+        var theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ============ icon sprite ============ -->
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-logo" viewBox="0 0 24 24">
+      <path d="M9.5 18h5M10.5 21h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      <path d="M12 3a6.5 6.5 0 0 0-3.9 11.7c.7.5 1.1 1.3 1.1 2.2h5.6c0-.9.4-1.7 1.1-2.2A6.5 6.5 0 0 0 12 3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <path d="m16.5 16.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24">
+      <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24">
+      <path d="M16 9V4h1a1 1 0 0 0 0-2H7a1 1 0 0 0 0 2h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3Z" fill="currentColor" />
+    </symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24">
+      <path d="M12 22C6.49 22 2 17.51 2 12S6.49 2 12 2s10 4.04 10 9c0 3.31-2.69 6-6 6h-1.77a.5.5 0 0 0-.36.86c.41.47.64 1.06.64 1.67A2.5 2.5 0 0 1 12 22Zm0-18c-4.41 0-8 3.59-8 8s3.59 8 8 8a.5.5 0 0 0 .5-.5.5.5 0 0 0-.15-.36c-.41-.45-.64-1.03-.64-1.64a2.5 2.5 0 0 1 2.5-2.5H16c2.21 0 4-1.79 4-4 0-3.86-3.59-7-8-7Z" fill="currentColor" />
+      <circle cx="6.5" cy="11.5" r="1.4" fill="currentColor" />
+      <circle cx="9.5" cy="7.5" r="1.4" fill="currentColor" />
+      <circle cx="14.5" cy="7.5" r="1.4" fill="currentColor" />
+      <circle cx="17.5" cy="11.5" r="1.4" fill="currentColor" />
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.4c.5 0 1 .2 1.4.6L12 7h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24">
+      <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.4c.5 0 1 .2 1.4.6L12 7h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      <path d="M12 11v5M9.5 13.5h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-image" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" />
+      <path d="m4.5 17 4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-checklist" viewBox="0 0 24 24">
+      <path d="m3 6 1.7 1.7L8 4.4M3 12l1.7 1.7L8 10.4M3 18l1.7 1.7L8 16.4M12 6h9M12 12h9M12 18h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-note" viewBox="0 0 24 24">
+      <path d="M6 3.5h7.5L19 9v11.5H6V3.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      <path d="M13.5 3.5V9H19M9 12.5h7M9 16h4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24">
+      <path d="M4 8h16v10.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5V8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      <rect x="3" y="4" width="18" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M9.5 12h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-unarchive" viewBox="0 0 24 24">
+      <path d="M4 8h16v10.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5V8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      <rect x="3" y="4" width="18" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M12 17v-5m0 0-2.5 2.5M12 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <path d="M4 7h16M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12.5h9L17.5 7M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24">
+      <path d="M4 10a8 8 0 1 1 2.4 6.6M4 4v6h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-more" viewBox="0 0 24 24">
+      <circle cx="12" cy="5" r="1.7" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" />
+      <circle cx="12" cy="19" r="1.7" fill="currentColor" />
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m4.5 12.5 5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M20.5 14.3A8.5 8.5 0 1 1 9.7 3.5a7 7 0 0 0 10.8 10.8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M3.5 20v-1.2c0-2.4 2.5-4.3 5.5-4.3s5.5 1.9 5.5 4.3V20M16 5.5a3.2 3.2 0 0 1 0 6M17.5 14.7c1.9.6 3 2 3 3.9V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-switch" viewBox="0 0 24 24">
+      <path d="M4 8h13m0 0-3.5-3.5M17 8l-3.5 3.5M20 16H7m0 0 3.5-3.5M7 16l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M12 3v12m0 0 4-4m-4 4-4-4M4.5 20h15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24">
+      <path d="m4.5 19.5 4.2-1L19.4 7.8a2.2 2.2 0 0 0-3.1-3.1L5.5 15.4l-1 4.1ZM14.8 6.1l3.1 3.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M15.5 5.5v-.3A1.7 1.7 0 0 0 13.8 3.5H5.7A1.7 1.7 0 0 0 4 5.2v8.1a1.7 1.7 0 0 0 1.7 1.7h.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24">
+      <rect x="5" y="10" width="14" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24">
+      <path d="M20.5 11.5 11 21a5.5 5.5 0 0 1-7.8-7.8l9.6-9.6a3.7 3.7 0 0 1 5.2 5.2l-9.6 9.6a1.8 1.8 0 0 1-2.6-2.6l8.9-8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.7 6.6M13.5 10.5a4 4 0 0 0-5.7 0L5 13.3a4 4 0 0 0 5.7 5.7l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="m10 8.7 5.5 3.3L10 15.3V8.7Z" fill="currentColor" />
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <path d="M6 3.5h7.5L19 9v11.5H6V3.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      <path d="M13.5 3.5V9H19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+  </svg>
+
+  <!-- ============ profile picker ============ -->
+  <section id="profile-view" class="profile-view">
+    <button class="icon-btn profile-theme theme-toggle" data-act="toggle-theme" aria-label="Toggle dark mode"></button>
+
+    <div class="brand brand--profile">
+      <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"></use></svg>
+      <span>Keeply</span>
+    </div>
+
+    <main class="profile-main">
+      <h1 class="profile-heading">Who's writing today?</h1>
+      <p class="profile-sub">Pick a profile to open its notes, files and folders.</p>
+
+      <div id="profile-grid" class="profile-grid"></div>
+
+      <p class="profile-foot">
+        <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+        <span>Everything is saved privately in this browser.</span>
+      </p>
+    </main>
+  </section>
+
+  <!-- ============ app ============ -->
+  <div id="app-view" class="app-view" hidden>
+    <header class="topbar">
+      <button class="icon-btn nav-toggle" data-act="toggle-sidebar" aria-label="Open menu">
+        <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+
+      <a href="#" class="brand brand--sm" data-act="go-notes" aria-label="Keeply home">
+        <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"></use></svg>
+        <span>Keeply</span>
+      </a>
+
+      <div class="search" role="search">
+        <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="search-input" type="text" placeholder="Search notes, files..." autocomplete="off" aria-label="Search notes and files" />
+        <button id="search-clear" class="icon-btn search-clear" data-act="clear-search" aria-label="Clear search" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn theme-toggle" data-act="toggle-theme" aria-label="Toggle dark mode"></button>
+        <button id="avatar-btn" class="avatar avatar--btn" data-act="profile-menu" aria-label="Profile menu"></button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside class="sidebar" id="sidebar">
+        <nav class="sidebar-nav" aria-label="Main">
+          <button class="nav-item" id="nav-notes" data-act="go-notes">
+            <svg class="icon" aria-hidden="true"><use href="#i-note"></use></svg>
+            <span class="nav-label">Notes</span>
+            <span class="nav-count" id="count-notes"></span>
+          </button>
+          <button class="nav-item nav-item--new" data-act="new-folder">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder-plus"></use></svg>
+            <span class="nav-label">Create new folder</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">Folders</div>
+          <div id="folder-list" class="folder-list"></div>
+        </div>
+
+        <div class="sidebar-sep"></div>
+
+        <nav class="sidebar-nav" aria-label="Archived and deleted notes">
+          <button class="nav-item" id="nav-archive" data-act="go-archive">
+            <svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>
+            <span class="nav-label">Archive</span>
+            <span class="nav-count" id="count-archive"></span>
+          </button>
+          <button class="nav-item" id="nav-trash" data-act="go-trash">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+            <span class="nav-label">Trash</span>
+            <span class="nav-count" id="count-trash"></span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot" id="sidebar-foot"></div>
+      </aside>
+
+      <div class="sidebar-scrim" id="sidebar-scrim" data-act="close-sidebar"></div>
+
+      <main class="main">
+        <div class="view-header">
+          <div class="view-heading">
+            <h2 id="view-title">Notes</h2>
+            <p id="view-sub" class="view-sub"></p>
+          </div>
+          <div id="view-actions" class="view-actions"></div>
+        </div>
+
+        <section id="composer" class="composer" data-color="default" aria-label="Create a note">
+          <div class="composer-collapsed" id="composer-collapsed" data-act="expand-composer" tabindex="0" role="button" aria-label="Take a note">
+            <span class="composer-placeholder">Take a note...</span>
+            <div class="composer-quick">
+              <button class="icon-btn" type="button" data-act="compose-list" aria-label="New checklist">
+                <svg class="icon" aria-hidden="true"><use href="#i-checklist"></use></svg>
+              </button>
+              <button class="icon-btn" type="button" data-act="compose-image" aria-label="New note with photo">
+                <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
+              </button>
+              <button class="icon-btn" type="button" data-act="compose-attach" aria-label="Attach PDF or file">
+                <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>
+              </button>
+              <button class="icon-btn" type="button" data-act="compose-link" aria-label="Add video link">
+                <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+              </button>
+              <button class="icon-btn" type="button" data-act="compose-palette" aria-label="Note background">
+                <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="composer-expanded" id="composer-expanded" hidden>
+            <div class="composer-head">
+              <input id="composer-title" class="composer-title" placeholder="Title" maxlength="300" autocomplete="off" aria-label="Note title" />
+              <button class="icon-btn" id="composer-pin" type="button" data-act="compose-pin" aria-label="Pin note">
+                <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+              </button>
+            </div>
+
+            <textarea id="composer-body" class="composer-body" placeholder="Take a note..." rows="2" aria-label="Note text"></textarea>
+            <div id="composer-list" class="checklist-editor" hidden></div>
+
+            <div id="composer-image" class="note-image note-image--edit" hidden>
+              <img alt="Attached image" />
+              <button class="icon-btn image-remove" type="button" data-act="compose-remove-image" aria-label="Remove image">
+                <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+              </button>
+            </div>
+
+            <div id="composer-attachments" class="attachment-editor-list" hidden></div>
+
+            <div class="composer-toolbar">
+              <div class="toolbar-left">
+                <button class="icon-btn" type="button" data-act="compose-palette" aria-label="Background color" title="Background color">
+                  <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>
+                </button>
+                <button class="icon-btn" type="button" data-act="compose-image" aria-label="Add photo" title="Add photo">
+                  <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
+                </button>
+                <button class="icon-btn" type="button" data-act="compose-attach" aria-label="Attach PDF or file" title="Attach PDF or file">
+                  <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>
+                </button>
+                <button class="icon-btn" type="button" data-act="compose-link" aria-label="Add video link" title="Add video link">
+                  <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+                </button>
+                <button class="icon-btn" type="button" data-act="compose-list-toggle" aria-label="Show checkboxes" title="Show checkboxes">
+                  <svg class="icon" aria-hidden="true"><use href="#i-checklist"></use></svg>
+                </button>
+                <button class="icon-btn" id="compose-folder-btn" type="button" data-act="compose-folder" aria-label="Move to folder" title="Move to folder">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                </button>
+              </div>
+              <button class="text-btn" type="button" data-act="close-composer">Close</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="notes-grid" class="notes-grid"></div>
+        <div id="empty-state" class="empty" hidden></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============ note editor ============ -->
+  <dialog id="editor-dialog" class="dialog">
+    <div class="editor-shell" id="editor-card" data-color="default">
+      <div class="editor-head">
+        <input id="editor-title" class="editor-title" placeholder="Title" maxlength="300" autocomplete="off" aria-label="Note title" />
+        <button id="editor-pin" class="icon-btn editor-pin" type="button" data-act="editor-pin" aria-label="Pin note">
+          <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+        </button>
+      </div>
+
+      <div class="editor-scroll">
+        <textarea id="editor-body" class="editor-body" placeholder="Take a note..." rows="4" aria-label="Note text"></textarea>
+        <div id="editor-checklist" class="checklist-editor" hidden></div>
+
+        <div id="editor-image" class="note-image note-image--editor" hidden>
+          <img alt="Attached image" />
+          <button class="icon-btn image-remove" type="button" data-act="editor-remove-image" aria-label="Remove image">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+        </div>
+
+        <div id="editor-attachments" class="attachment-editor-list" hidden></div>
+      </div>
+
+      <div id="editor-meta" class="editor-meta"></div>
+
+      <div class="editor-toolbar">
+        <div class="toolbar-left">
+          <button class="icon-btn" type="button" data-act="editor-palette" aria-label="Background color" title="Background color">
+            <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>
+          </button>
+          <button class="icon-btn" type="button" data-act="editor-list-toggle" aria-label="Show checkboxes" title="Show checkboxes">
+            <svg class="icon" aria-hidden="true"><use href="#i-checklist"></use></svg>
+          </button>
+          <button class="icon-btn" type="button" data-act="editor-image" aria-label="Add photo" title="Add photo">
+            <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
+          </button>
+          <button class="icon-btn" type="button" data-act="editor-attach" aria-label="Attach PDF or file" title="Attach PDF or file">
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>
+          </button>
+          <button class="icon-btn" type="button" data-act="editor-link" aria-label="Add video link" title="Add video link">
+            <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+          </button>
+          <button class="icon-btn" type="button" data-act="editor-folder" aria-label="Move to folder" title="Move to folder">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+          </button>
+          <button class="icon-btn" id="editor-archive" type="button" data-act="editor-archive" aria-label="Archive note" title="Archive">
+            <svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>
+          </button>
+          <button class="icon-btn" type="button" data-act="editor-delete" aria-label="Delete note" title="Delete">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+          </button>
+        </div>
+        <button class="text-btn" type="button" data-act="editor-close">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ============ prompt dialog ============ -->
+  <dialog id="prompt-dialog" class="dialog">
+    <form id="prompt-form" class="sheet">
+      <h2 id="prompt-title" class="sheet-title">New folder</h2>
+      <p id="prompt-desc" class="sheet-desc"></p>
+      <label for="prompt-input" class="sr-only">Name</label>
+      <input id="prompt-input" class="text-input" type="text" maxlength="80" autocomplete="off" />
+      <p id="prompt-error" class="form-error" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-ghost" data-act="prompt-cancel">Cancel</button>
+        <button type="submit" id="prompt-submit" class="btn btn-primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ confirm dialog ============ -->
+  <dialog id="confirm-dialog" class="dialog">
+    <form id="confirm-form" class="sheet">
+      <h2 id="confirm-title" class="sheet-title">Are you sure?</h2>
+      <p id="confirm-desc" class="sheet-desc"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-ghost" data-act="confirm-cancel">Cancel</button>
+        <button type="submit" id="confirm-submit" class="btn btn-primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ add link dialog ============ -->
+  <dialog id="link-dialog" class="dialog">
+    <form id="link-form" class="sheet">
+      <h2 class="sheet-title">Add a video link</h2>
+      <p class="sheet-desc">Save a YouTube, Vimeo or any web link with this note. It opens in a new tab.</p>
+      <label class="field-label" for="link-title">Label</label>
+      <input id="link-title" class="text-input" type="text" maxlength="120" placeholder="e.g. Physics lecture" autocomplete="off" />
+      <label class="field-label" for="link-url">Link</label>
+      <input id="link-url" class="text-input" type="text" inputmode="url" placeholder="https://..." autocomplete="off" />
+      <p id="link-error" class="form-error" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-ghost" data-act="link-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ attachment viewer ============ -->
+  <dialog id="viewer-dialog" class="dialog">
+    <div class="viewer-shell">
+      <div class="viewer-head">
+        <div class="viewer-title">
+          <span id="viewer-name"></span>
+          <span id="viewer-meta"></span>
+        </div>
+        <div class="viewer-actions">
+          <a id="viewer-open" class="text-btn" target="_blank" rel="noopener noreferrer" hidden>Open in new tab</a>
+          <button class="icon-btn" type="button" data-act="viewer-close" aria-label="Close file viewer">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+        </div>
+      </div>
+      <div id="viewer-body" class="viewer-body"></div>
+    </div>
+  </dialog>
+
+  <input type="file" id="image-input" accept="image/*" hidden />
+  <input type="file" id="file-input" accept="image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.rar" multiple hidden />
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span id="toast-msg"></span>
+    <button id="toast-action" type="button" hidden></button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
