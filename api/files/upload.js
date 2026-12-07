@@ -1,6 +1,5 @@
 'use strict';
 
-const { isAuthenticated, configured } = require('../../lib/auth');
 const { putChunk } = require('../../lib/blob');
 const { sendJson, readJson, sameOrigin } = require('../../lib/http');
 
@@ -9,14 +8,6 @@ const MAX_CHUNK_BYTES = 2_700_000;
 const MAX_CHUNKS = 12;
 
 module.exports = async (req, res) => {
-  if (!configured()) {
-    sendJson(res, 503, { error: 'cloud_not_configured' });
-    return;
-  }
-  if (!isAuthenticated(req)) {
-    sendJson(res, 401, { error: 'unauthorized' });
-    return;
-  }
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'method_not_allowed' });
     return;

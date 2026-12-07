@@ -1,30 +1,30 @@
-# Keeply
+# kaviii keep notes
 
-A personal notes and file drive. It looks and feels like Google Keep, but every profile gets its own space for notes, checklists, photos, PDFs, files, video links and folders — locally or in a private cloud drive.
+A personal notes and file drive. It looks and feels like Google Keep, but every profile gets its own space for notes, checklists, photos, PDFs, files, video links and folders — locally or in an open cloud drive.
 
-**Live:** https://keeply-oshowritescode.vercel.app
+> ⚠️ **The cloud drive has no password.** Anyone who has the URL can open, read and edit the drive. Keep the URL private. The files are stored in a private Vercel Blob store, but this app's API intentionally has no login. The page is marked `noindex` and has a disallowing `robots.txt`, but that is not access control.
 
 ## Two ways to run it
 
 ### Local-only mode
 
-Double-click `Start Keeply.bat` (Windows), or run `npm start` if Node.js is installed.
+Double-click `Start kaviii keep notes.bat` (Windows), or run `npm start` if Node.js is installed.
 
 - Opens [http://localhost:4173](http://localhost:4173)
-- No login is needed because the local server has no cloud API.
+- No cloud API is present, so the app works entirely offline.
 - Notes and files stay in that browser.
 
 ### Cloud mode
 
 The deployed Vercel site adds:
 
-- A password login for the private drive.
-- Notes and folders stored in Vercel Blob.
-- Files stored privately in Vercel Blob (not public URLs).
-- Sync when you save. Use **Refresh from cloud** to pull changes from another device.
-- Automatic migration of attachments from the browser that first logs in.
+- Notes, folders and file metadata stored in Vercel Blob.
+- Photos and PDFs stored privately in Vercel Blob, streamed through the app's API.
+- Automatic sync while you work and a **Refresh from cloud** action.
+- Automatic migration of local attachments from the browser that first opens it.
+- No login screen or password.
 
-The cloud drive is a **single private workspace**: all profiles inside it are visible to anyone who knows the drive password. It is not a per-person account system.
+The cloud drive is a **single shared workspace**: all profiles inside it are visible to anyone who opens the URL.
 
 ## Features
 
@@ -38,21 +38,22 @@ The cloud drive is a **single private workspace**: all profiles inside it are vi
 
 ## Cloud setup
 
-The cloud mode is already deployed. It uses these Vercel environment variables:
+The project needs a Vercel Blob store connected to it. That adds:
 
-- `KEEPLY_PASSWORD` — the drive password (set as an encrypted variable).
-- `KEEPLY_SESSION_SECRET` — secret used to sign the login cookie.
-- `BLOB_READ_WRITE_TOKEN` — added automatically when a private Blob store is connected to the project.
+- `BLOB_READ_WRITE_TOKEN` — used by the serverless API to read/write private blobs.
 - `BLOB_STORE_ID` / OIDC variables may also be present.
 
-The Vercel project also contains:
+There are no password or session environment variables.
 
-- `api/session.js`, `api/login.js`, `api/logout.js`
-- `api/drive.js` — encrypted-connection drive read/write
-- `api/files/upload.js`, `api/files/chunk.js` — chunked private file upload/download
-- `lib/auth.js`, `lib/http.js`, `lib/blob.js`
+Serverless endpoints:
 
-Files are uploaded in chunks through authenticated server functions. The browser never receives the Blob read-write token, and private blobs are streamed back through the authenticated API.
+- `api/session.js` — reports whether cloud storage is configured
+- `api/drive.js` — reads/writes the drive JSON and cleans up orphaned files
+- `api/files/upload.js` — accepts chunked uploads from the app
+- `api/files/chunk.js` — streams file chunks back to the browser
+- `lib/http.js`, `lib/blob.js` — server helpers
+
+Files are uploaded in chunks through the API. The browser never receives the Blob read-write token, but the API itself has no login.
 
 ## Where data lives
 
@@ -63,9 +64,9 @@ Files are uploaded in chunks through authenticated server functions. The browser
 ### Cloud mode
 - Notes/folders: private Vercel Blob object
 - Files: private Vercel Blob objects
-- Session: HttpOnly, SameSite=Lax cookie
+- No session cookie or login
 
-Clearing browser data removes the local cache, but cloud data can be fetched again after login. Use the export/import tools for an extra copy of note data.
+Clearing browser data removes the local cache, but cloud data can be fetched again when the app opens. Use the export/import tools for an extra copy of note data.
 
 ## Files
 
@@ -73,7 +74,7 @@ Clearing browser data removes the local cache, but cloud data can be fetched aga
 - `styles.css` — styling, dark theme, responsive layout
 - `app.js` — UI, profiles, notes, attachments, local storage, cloud sync
 - `api/` — Vercel serverless endpoints
-- `lib/` — server auth, HTTP and Blob helpers
+- `lib/` — server HTTP and Blob helpers
 - `server.js` — local zero-dependency Node server
-- `KeeplyServer.cs` / `Start Keeply.bat` — Windows local launcher
+- `KeeplyServer.cs` / `Start kaviii keep notes.bat` — Windows local launcher
 - `vercel.json` — deployment headers and settings

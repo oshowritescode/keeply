@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="description" content="Keeply — a personal drive with separate profiles, folders, notes, photos, PDFs and video links." />
-  <title>Keeply — Your personal drive</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="kaviii keep notes — a personal notes, files and video-links drive with profiles and folders." />
+  <title>kaviii keep notes</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fff8e1'/%3E%3Cpath d='M16 6a7 7 0 0 0-4.2 12.6c.7.5 1.2 1.4 1.2 2.4h6c0-1 .5-1.9 1.2-2.4A7 7 0 0 0 16 6Z' fill='%23fbbc04'/%3E%3Cpath d='M12 24h8M13.5 27h5' stroke='%235f6368' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
   <script>
     (function () {
@@ -144,7 +145,7 @@
   <section id="boot-view" class="profile-view boot-view">
     <div class="brand brand--profile">
       <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"></use></svg>
-      <span>Keeply</span>
+      <span>kaviii keep notes</span>
     </div>
     <div class="boot-loader">
       <span class="spinner" aria-hidden="true"></span>
@@ -158,7 +159,7 @@
 
     <div class="brand brand--profile">
       <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"></use></svg>
-      <span>Keeply</span>
+      <span>kaviii keep notes</span>
     </div>
 
     <main class="profile-main">
@@ -169,45 +170,13 @@
 
       <div id="profile-cloud-bar" class="profile-cloud-bar" hidden>
         <span class="cloud-dot" aria-hidden="true"></span>
-        <span id="profile-cloud-label">Private cloud drive</span>
+        <span id="profile-cloud-label">Cloud drive</span>
         <button class="text-btn small" type="button" data-act="cloud-refresh">Refresh</button>
-        <button class="text-btn small" type="button" data-act="cloud-logout">Sign out</button>
       </div>
 
       <p class="profile-foot">
         <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
         <span id="profile-foot-text">Everything is saved privately in this browser.</span>
-      </p>
-    </main>
-  </section>
-
-  <!-- ============ cloud login ============ -->
-  <section id="cloud-view" class="profile-view cloud-view" hidden>
-    <button class="icon-btn profile-theme theme-toggle" data-act="toggle-theme" aria-label="Toggle dark mode"></button>
-
-    <div class="brand brand--profile">
-      <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"></use></svg>
-      <span>Keeply</span>
-    </div>
-
-    <main class="profile-main">
-      <div class="cloud-lock" aria-hidden="true">
-        <svg class="icon"><use href="#i-lock"></use></svg>
-      </div>
-      <h1 class="profile-heading">Open your cloud drive</h1>
-      <p class="profile-sub">One password. Your notes, photos, PDFs and links on every device.</p>
-
-      <form id="cloud-login-form" class="cloud-login">
-        <label for="cloud-password" class="sr-only">Drive password</label>
-        <input id="cloud-password" class="text-input" type="password" placeholder="Drive password" autocomplete="current-password" required />
-        <button id="cloud-login-submit" class="btn btn-primary" type="submit">Open my drive</button>
-      </form>
-
-      <p id="cloud-login-error" class="form-error cloud-error" hidden></p>
-
-      <p class="cloud-foot">
-        <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
-        <span>Private storage on Vercel Blob. Only this drive password opens it.</span>
       </p>
     </main>
   </section>
@@ -219,9 +188,9 @@
         <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
       </button>
 
-      <a href="#" class="brand brand--sm" data-act="go-notes" aria-label="Keeply home">
+      <a href="#" class="brand brand--sm" data-act="go-notes" aria-label="kaviii keep notes home">
         <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"></use></svg>
-        <span>Keeply</span>
+        <span>kaviii keep notes</span>
       </a>
 
       <div class="search" role="search">

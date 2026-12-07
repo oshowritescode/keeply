@@ -22,7 +22,7 @@ class KeeplyServer
         }
         catch (SocketException error)
         {
-            Console.WriteLine("Keeply cannot start on port " + port + ": " + error.Message);
+            Console.WriteLine("kaviii keep notes cannot start on port " + port + ": " + error.Message);
             Console.WriteLine("Another copy may already be running. Open http://localhost:" + port);
             Console.WriteLine("Press Enter to close this window.");
             Console.ReadLine();
@@ -30,7 +30,7 @@ class KeeplyServer
         }
 
         Console.WriteLine();
-        Console.WriteLine("  Keeply is running at http://localhost:" + port);
+        Console.WriteLine("  kaviii keep notes is running at http://localhost:" + port);
         Console.WriteLine("  Serving: " + root);
         Console.WriteLine();
         Console.WriteLine("  Keep this window open while you use the app.");

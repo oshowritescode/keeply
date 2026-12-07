@@ -6,7 +6,7 @@ set "PORT=4173"
 rem --- Use Node when it is available ---------------------------------------
 where node >nul 2>nul
 if not errorlevel 1 (
-  start "Keeply server" cmd /c "node server.js"
+  start "kaviii keep notes server" cmd /c "node server.js"
   timeout /t 1 /nobreak >nul
   start "" "http://localhost:%PORT%"
   exit /b 0
@@ -22,12 +22,12 @@ if not exist "KeeplyServer.exe" (
 )
 
 if exist "KeeplyServer.exe" (
-  start "Keeply server" KeeplyServer.exe "%CD%" %PORT%
+  start "kaviii keep notes server" KeeplyServer.exe "%CD%" %PORT%
   timeout /t 1 /nobreak >nul
   start "" "http://localhost:%PORT%"
   exit /b 0
 )
 
 echo The local server could not be created.
-echo Opening Keeply directly instead. Your notes are still saved in this browser.
+echo Opening kaviii keep notes directly instead. Your notes are still saved in this browser.
 start "" "index.html"

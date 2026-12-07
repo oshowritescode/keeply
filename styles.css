@@ -458,64 +458,6 @@ a { color: inherit; text-decoration: none; }
   to { transform: rotate(360deg); }
 }
 
-.cloud-view .profile-main { margin-top: 34px; }
-
-.cloud-lock {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  margin-bottom: 20px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.cloud-lock .icon { width: 30px; height: 30px; }
-
-.cloud-login {
-  width: min(380px, 100%);
-  margin-top: 26px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.cloud-login .text-input {
-  margin-top: 0;
-  height: 48px;
-  text-align: center;
-  font-size: 15px;
-}
-
-.cloud-login .btn {
-  height: 44px;
-  font-size: 14.5px;
-}
-
-.cloud-login .btn[disabled] { opacity: 0.6; cursor: wait; }
-
-.cloud-error {
-  margin-top: 14px;
-  text-align: center;
-  max-width: 360px;
-}
-
-.cloud-foot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 38px;
-  color: var(--text-faint);
-  font-size: 11.5px;
-  line-height: 1.5;
-  text-align: center;
-  max-width: 360px;
-}
-
-.cloud-foot .icon { width: 14px; height: 14px; flex: none; }
-
 /* ============================================================
    App shell
    ============================================================ */

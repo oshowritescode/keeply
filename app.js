@@ -624,7 +624,7 @@ function setProfileChrome() {
   const footText = $('#profile-foot-text');
   if (footText) {
     footText.textContent = state.cloud.authenticated
-      ? 'Synced to your private cloud drive.'
+      ? 'Synced to your cloud drive.'
       : 'Everything is saved privately in this browser.';
   }
   const bar = $('#profile-cloud-bar');
@@ -654,39 +654,9 @@ function updateCloudStatus(label, status) {
     if (state.cloud.authenticated) {
       bar.dataset.state = state.cloud.status || 'synced';
       const labelElement = $('#profile-cloud-label');
-      if (labelElement) labelElement.textContent = state.cloud.label || 'Private cloud drive';
+      if (labelElement) labelElement.textContent = state.cloud.label || 'Cloud drive';
     }
   }
-}
-
-function showCloudLogin(message) {
-  state.cloud.authenticated = false;
-  state.cloud.ready = false;
-  state.cloud.dirty = false;
-  state.cloud.syncing = false;
-  clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = null;
-  closePopovers();
-  closeSidebar();
-
-  $('#boot-view').hidden = true;
-  $('#profile-view').hidden = true;
-  $('#app-view').hidden = true;
-  $('#cloud-view').hidden = false;
-
-  const error = $('#cloud-login-error');
-  if (error) {
-    error.textContent = message || '';
-    error.hidden = !message;
-  }
-  const input = $('#cloud-password');
-  if (input) {
-    input.value = '';
-    window.setTimeout(() => input.focus(), 80);
-  }
-  setProfileChrome();
-  updateCloudStatus();
-  document.title = 'Keeply — Sign in';
 }
 
 function enterLocalMode() {
@@ -695,7 +665,6 @@ function enterLocalMode() {
   state.cloud.authenticated = false;
   state.cloud.ready = false;
   state.cloud.dirty = false;
-  $('#cloud-view').hidden = true;
   $('#boot-view').hidden = true;
   $('#profile-view').hidden = false;
   $('#app-view').hidden = true;
@@ -705,7 +674,6 @@ function enterLocalMode() {
 
 function showProfileView() {
   $('#boot-view').hidden = true;
-  $('#cloud-view').hidden = true;
   $('#app-view').hidden = true;
   $('#profile-view').hidden = false;
   setProfileChrome();
@@ -735,92 +703,22 @@ async function initCloud() {
       return;
     }
 
-    if (session.authenticated) {
-      await loadCloudDrive(false);
-    } else {
-      showCloudLogin();
-    }
+    await loadCloudDrive();
   } catch (error) {
     console.error(error);
-    if (isLocalOrigin()) enterLocalMode();
-    else showCloudLogin('Cloud is unreachable. Check your connection and reload.');
+    enterLocalMode();
+    if (!isLocalOrigin()) showToast('Cloud is unavailable right now. Using this browser only.');
   } finally {
     hideBoot();
   }
 }
 
-async function submitCloudLogin(event) {
-  event.preventDefault();
-  const input = $('#cloud-password');
-  const button = $('#cloud-login-submit');
-  const error = $('#cloud-login-error');
-  const password = input ? input.value : '';
-  if (!password) {
-    if (input) input.focus();
-    return;
-  }
-
-  if (error) error.hidden = true;
-  if (button) {
-    button.disabled = true;
-    button.textContent = 'Opening…';
-  }
-
-  try {
-    const response = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ password }),
-    });
-
-    if (!response.ok) {
-      if (error) {
-        error.textContent = response.status === 429
-          ? 'Too many attempts. Wait a few minutes and try again.'
-          : response.status === 401
-            ? 'That password did not work.'
-            : 'Could not open the drive. Please try again.';
-        error.hidden = false;
-      }
-      if (input) {
-        input.focus();
-        input.select();
-      }
-      return;
-    }
-
-    const opened = await loadCloudDrive(true);
-    if (opened) {
-      showToast('Cloud drive connected.');
-    } else if (error) {
-      error.textContent = 'Signed in, but the drive could not be loaded. Reload to try again.';
-      error.hidden = false;
-    }
-  } catch (requestError) {
-    console.error(requestError);
-    if (error) {
-      error.textContent = 'Could not reach the cloud. Check your connection and try again.';
-      error.hidden = false;
-    }
-  } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent = 'Open my drive';
-    }
-  }
-}
-
-async function loadCloudDrive(notify) {
+async function loadCloudDrive() {
   const response = await fetch('/api/drive', {
     credentials: 'same-origin',
     cache: 'no-store',
   });
 
-  if (response.status === 401) {
-    showCloudLogin('Your session expired. Sign in again.');
-    return false;
-  }
   if (!response.ok) throw new Error(`Cloud drive failed with ${response.status}`);
 
   const drive = await response.json();
@@ -838,7 +736,7 @@ async function loadCloudDrive(notify) {
     if (localProfiles.length) {
       state.profiles = localProfiles;
       const pushed = await pushCloudDrive();
-      if (pushed && notify) showToast('Your local profiles were copied to the cloud.');
+      if (pushed) showToast('Your local profiles were copied to the cloud.');
     } else {
       applyCloudDrive({ version: 1, profiles: [], data: {}, updatedAt: 0 }, { showPicker: true });
     }
@@ -846,13 +744,12 @@ async function loadCloudDrive(notify) {
     applyCloudDrive(drive, { showPicker: true });
   }
 
-  $('#cloud-view').hidden = true;
   $('#boot-view').hidden = true;
   $('#profile-view').hidden = false;
   $('#app-view').hidden = true;
   setProfileChrome();
   renderProfilePicker();
-  document.title = 'Keeply — Your personal drive';
+  document.title = 'kaviii keep notes';
   window.setTimeout(migrateLocalAttachmentsToCloud, 800);
   return true;
 }
@@ -1020,10 +917,6 @@ async function pushCloudDrive() {
       body: JSON.stringify(drive),
     });
 
-    if (response.status === 401) {
-      handleCloudUnauthorized('Your session expired. Sign in again.');
-      return false;
-    }
     if (response.status === 413) {
       state.cloud.dirty = true;
       state.cloud.status = 'error';
@@ -1081,10 +974,6 @@ async function refreshCloudDrive(manual = false) {
       credentials: 'same-origin',
       cache: 'no-store',
     });
-    if (response.status === 401) {
-      handleCloudUnauthorized('Your session expired. Sign in again.');
-      return false;
-    }
     if (!response.ok) throw new Error(`Refresh failed with ${response.status}`);
 
     const drive = await response.json();
@@ -1103,61 +992,6 @@ async function refreshCloudDrive(manual = false) {
     if (manual) showToast('Could not refresh from the cloud.');
     return false;
   }
-}
-
-function handleCloudUnauthorized(message = 'Your session expired. Sign in again.') {
-  state.cloud.authenticated = false;
-  state.cloud.ready = false;
-  state.cloud.dirty = false;
-  state.cloud.syncing = false;
-  state.cloud.uploadingIds.clear();
-  clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = null;
-  closePopovers();
-
-  if (state.composer.open) closeComposer(true, false);
-  if ($('#editor-dialog').open) {
-    state.editingNoteId = null;
-    closeEditor();
-  }
-
-  state.activeProfileId = null;
-  state.data = { notes: [], folders: [] };
-  state.profiles = loadProfiles();
-
-  $('#app-view').hidden = true;
-  $('#profile-view').hidden = true;
-  $('#boot-view').hidden = true;
-  showCloudLogin(message);
-}
-
-async function logoutCloud() {
-  if (state.cloud.authenticated && (state.cloud.dirty || state.cloud.syncing || cloudSyncTimer)) {
-    await pushCloudDrive();
-  }
-  closePopovers();
-  clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = null;
-  state.cloud.authenticated = false;
-  state.cloud.ready = false;
-  state.cloud.dirty = false;
-  state.cloud.syncing = false;
-  state.cloud.uploadingIds.clear();
-  state.activeProfileId = null;
-  state.data = { notes: [], folders: [] };
-
-  try {
-    await fetch('/api/logout', {
-      method: 'POST',
-      credentials: 'same-origin',
-    });
-  } catch (error) {
-    console.error(error);
-  }
-
-  $('#app-view').hidden = true;
-  $('#profile-view').hidden = true;
-  showCloudLogin('You are signed out.');
 }
 
 function maybeRefreshCloud() {
@@ -1219,7 +1053,7 @@ function renderProfilePicker() {
       </button>`;
   }
 
-  document.title = 'Keeply — Your personal drive';
+  document.title = 'kaviii keep notes';
   setProfileChrome();
 }
 
@@ -1270,7 +1104,7 @@ function enterProfile(profileId) {
 
   $('#profile-view').hidden = true;
   $('#app-view').hidden = false;
-  document.title = `${profile.name} — Keeply`;
+  document.title = `${profile.name} — kaviii keep notes`;
   closePopovers();
 
   renderAll();
@@ -1325,7 +1159,7 @@ function openAccountMenu(anchor) {
       <span class="avatar avatar-sm" style="--avatar-a:${from};--avatar-b:${to}">${esc(initials(profile.name))}</span>
       <div class="menu-head-text">
         <strong>${esc(profile.name)}</strong>
-        <span>${cloud ? 'Private cloud drive' : 'Personal space'}</span>
+        <span>${cloud ? 'Cloud drive' : 'Personal space'}</span>
       </div>
     </div>
     <div class="menu-divider"></div>
@@ -1334,7 +1168,6 @@ function openAccountMenu(anchor) {
     ${cloud ? `
       <div class="menu-divider"></div>
       <button class="menu-item" data-act="cloud-refresh">${icon('restore')}<span>Refresh from cloud</span></button>
-      <button class="menu-item" data-act="cloud-logout">${icon('switch')}<span>Sign out of cloud</span></button>
     ` : ''}
     <div class="menu-divider"></div>
     <button class="menu-item" data-act="export-profile">${icon('download')}<span>Download notes data</span></button>
@@ -1355,7 +1188,7 @@ function updateProfileChrome() {
   avatar.style.setProperty('--avatar-b', to);
   avatar.setAttribute('aria-label', `Profile menu for ${profile.name}`);
   avatar.title = profile.name;
-  document.title = `${profile.name} — Keeply`;
+  document.title = `${profile.name} — kaviii keep notes`;
 }
 
 function renderAll() {
@@ -1408,7 +1241,7 @@ function renderSidebar() {
         <span class="avatar avatar-xs" style="--avatar-a:${from};--avatar-b:${to}">${esc(initials(profile.name))}</span>
         <div class="mini-profile-text">
           <span class="mini-name">${esc(profile.name)}</span>
-          <span class="mini-cap">${state.cloud.authenticated ? 'Private cloud drive' : 'Personal notes'}</span>
+          <span class="mini-cap">${state.cloud.authenticated ? 'Cloud drive' : 'Personal notes'}</span>
         </div>
         <button class="icon-btn" data-act="switch-profile" aria-label="Switch profile" title="Switch profile">
           ${icon('switch')}
@@ -2858,10 +2691,6 @@ async function uploadCloudFile(blob, fileId, label) {
       body: JSON.stringify({ fileId, index, totalChunks, data }),
     });
 
-    if (response.status === 401) {
-      handleCloudUnauthorized('Your session expired. Sign in again.');
-      throw new Error('unauthorized');
-    }
     if (!response.ok) throw new Error(`Upload failed with ${response.status}`);
     if (totalChunks > 1) showToast(`Uploading ${label}… ${index + 1}/${totalChunks}`);
   }
@@ -2879,10 +2708,6 @@ async function downloadCloudFile(attachment, onProgress, isCancelled) {
       credentials: 'same-origin',
       cache: 'no-store',
     });
-    if (response.status === 401) {
-      handleCloudUnauthorized('Your session expired. Sign in again.');
-      throw new Error('unauthorized');
-    }
     if (!response.ok) throw new Error(`Download failed with ${response.status}`);
     const payload = await response.json();
     parts.push(base64ToBytes(payload.data));
@@ -3185,7 +3010,7 @@ async function openFileAttachment(attachmentId) {
     let blob;
     if (attachment.storage === 'cloud') {
       if (!state.cloud.authenticated) {
-        body.innerHTML = `<div class="viewer-empty">${icon('lock')}<h3>Sign in required</h3><p>Sign in to open files from your cloud drive.</p></div>`;
+        body.innerHTML = `<div class="viewer-empty">${icon('lock')}<h3>Cloud unavailable</h3><p>Reconnect to the internet and reload to open this file.</p></div>`;
         return;
       }
       blob = await downloadCloudFile(attachment, (done, total) => {
@@ -3204,7 +3029,7 @@ async function openFileAttachment(attachmentId) {
 
     showViewerBlob(blob, attachment, info);
   } catch (error) {
-    if (error && (error.message === 'cancelled' || error.message === 'unauthorized')) return;
+    if (error && error.message === 'cancelled') return;
     if (requestToken !== state.viewerRequest) return;
     console.error(error);
     body.innerHTML = `<div class="viewer-empty">${icon('file')}<h3>Could not open file</h3><p>Try again, or re-attach the file.</p></div>`;
@@ -3284,7 +3109,7 @@ function exportProfile() {
   closePopovers();
 
   const payload = {
-    app: 'Keeply',
+    app: 'kaviii keep notes',
     version: 1,
     exportedAt: new Date().toISOString(),
     profile: { name: profile.name },
@@ -3296,7 +3121,7 @@ function exportProfile() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `keeply-${slug(profile.name)}-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `kaviii-keep-notes-${slug(profile.name)}-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -3316,7 +3141,7 @@ async function handleImportInput(event) {
 
   try {
     const parsed = JSON.parse(await file.text());
-    if (!parsed || !Array.isArray(parsed.notes)) throw new Error('Not a Keeply export');
+    if (!parsed || !Array.isArray(parsed.notes)) throw new Error('Not a kaviii keep notes export');
 
     const baseName = String((parsed.profile && parsed.profile.name) || parsed.name || 'Imported').trim() || 'Imported';
     const profiles = loadProfiles();
@@ -3362,7 +3187,7 @@ async function handleImportInput(event) {
     showToast(`Imported “${name}” with ${plural(notes.length, 'note', 'notes')}${skippedFiles ? ` (${skippedFiles} file attachments skipped)` : ''}.`);
   } catch (error) {
     console.error(error);
-    showToast('That file is not a valid Keeply export.');
+    showToast('That file is not a valid kaviii keep notes export.');
   }
 }
 
@@ -3401,9 +3226,6 @@ function handleAction(action, element) {
       break;
     case 'cloud-refresh':
       refreshCloudDrive(true);
-      break;
-    case 'cloud-logout':
-      logoutCloud();
       break;
     case 'import-data':
       $('#import-input').click();
@@ -3918,12 +3740,7 @@ function bindEvents() {
     $('#link-error').hidden = true;
   });
 
-  /* Cloud login and sync */
-  $('#cloud-login-form').addEventListener('submit', submitCloudLogin);
-  $('#cloud-password').addEventListener('input', () => {
-    const error = $('#cloud-login-error');
-    if (error) error.hidden = true;
-  });
+  /* Cloud sync */
   $('#import-input').addEventListener('change', handleImportInput);
   window.addEventListener('focus', maybeRefreshCloud);
   document.addEventListener('visibilitychange', () => {

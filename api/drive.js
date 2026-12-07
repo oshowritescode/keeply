@@ -1,26 +1,12 @@
 'use strict';
 
-const { isAuthenticated, configured } = require('../lib/auth');
 const { readDrive, writeDrive, cleanupOrphanFiles } = require('../lib/blob');
 const { sendJson, readJson, sameOrigin } = require('../lib/http');
 
 const MAX_DRIVE_BYTES = 4_200_000;
 const FILE_ID = /^[a-z0-9][a-z0-9_-]{5,79}$/i;
 
-function unauthorized(res) {
-  sendJson(res, 401, { error: 'unauthorized' });
-}
-
 module.exports = async (req, res) => {
-  if (!configured()) {
-    sendJson(res, 503, { error: 'cloud_not_configured' });
-    return;
-  }
-  if (!isAuthenticated(req)) {
-    unauthorized(res);
-    return;
-  }
-
   if (req.method === 'GET') {
     try {
       const drive = await readDrive();

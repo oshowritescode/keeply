@@ -1,20 +1,11 @@
 'use strict';
 
-const { isAuthenticated, configured } = require('../../lib/auth');
 const { readChunk } = require('../../lib/blob');
 const { sendJson } = require('../../lib/http');
 
 const FILE_ID = /^[a-z0-9][a-z0-9_-]{5,79}$/i;
 
 module.exports = async (req, res) => {
-  if (!configured()) {
-    sendJson(res, 503, { error: 'cloud_not_configured' });
-    return;
-  }
-  if (!isAuthenticated(req)) {
-    sendJson(res, 401, { error: 'unauthorized' });
-    return;
-  }
   if (req.method !== 'GET') {
     sendJson(res, 405, { error: 'method_not_allowed' });
     return;
