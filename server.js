@@ -54,5 +54,5 @@ const server = http.createServer((request, response) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`kaviii keep notes is running at http://localhost:${PORT}`);
+  console.log(`commando NOtes is running at http://localhost:${PORT}`);
 });

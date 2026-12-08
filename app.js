@@ -749,7 +749,7 @@ async function loadCloudDrive() {
   $('#app-view').hidden = true;
   setProfileChrome();
   renderProfilePicker();
-  document.title = 'kaviii keep notes';
+  document.title = 'commando NOtes';
   window.setTimeout(migrateLocalAttachmentsToCloud, 800);
   return true;
 }
@@ -1053,7 +1053,7 @@ function renderProfilePicker() {
       </button>`;
   }
 
-  document.title = 'kaviii keep notes';
+  document.title = 'commando NOtes';
   setProfileChrome();
 }
 
@@ -1104,7 +1104,7 @@ function enterProfile(profileId) {
 
   $('#profile-view').hidden = true;
   $('#app-view').hidden = false;
-  document.title = `${profile.name} — kaviii keep notes`;
+  document.title = `${profile.name} — commando NOtes`;
   closePopovers();
 
   renderAll();
@@ -1188,7 +1188,7 @@ function updateProfileChrome() {
   avatar.style.setProperty('--avatar-b', to);
   avatar.setAttribute('aria-label', `Profile menu for ${profile.name}`);
   avatar.title = profile.name;
-  document.title = `${profile.name} — kaviii keep notes`;
+  document.title = `${profile.name} — commando NOtes`;
 }
 
 function renderAll() {
@@ -3109,7 +3109,7 @@ function exportProfile() {
   closePopovers();
 
   const payload = {
-    app: 'kaviii keep notes',
+    app: 'commando NOtes',
     version: 1,
     exportedAt: new Date().toISOString(),
     profile: { name: profile.name },
@@ -3121,7 +3121,7 @@ function exportProfile() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `kaviii-keep-notes-${slug(profile.name)}-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `commando-notes-${slug(profile.name)}-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -3141,7 +3141,7 @@ async function handleImportInput(event) {
 
   try {
     const parsed = JSON.parse(await file.text());
-    if (!parsed || !Array.isArray(parsed.notes)) throw new Error('Not a kaviii keep notes export');
+    if (!parsed || !Array.isArray(parsed.notes)) throw new Error('Not a commando NOtes export');
 
     const baseName = String((parsed.profile && parsed.profile.name) || parsed.name || 'Imported').trim() || 'Imported';
     const profiles = loadProfiles();
@@ -3187,7 +3187,7 @@ async function handleImportInput(event) {
     showToast(`Imported “${name}” with ${plural(notes.length, 'note', 'notes')}${skippedFiles ? ` (${skippedFiles} file attachments skipped)` : ''}.`);
   } catch (error) {
     console.error(error);
-    showToast('That file is not a valid kaviii keep notes export.');
+    showToast('That file is not a valid commando NOtes export.');
   }
 }
 

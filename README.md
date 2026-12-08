@@ -1,4 +1,4 @@
-# kaviii keep notes
+# commando NOtes
 
 A personal notes and file drive. It looks and feels like Google Keep, but every profile gets its own space for notes, checklists, photos, PDFs, files, video links and folders — locally or in an open cloud drive.
 
@@ -8,7 +8,7 @@ A personal notes and file drive. It looks and feels like Google Keep, but every 
 
 ### Local-only mode
 
-Double-click `Start kaviii keep notes.bat` (Windows), or run `npm start` if Node.js is installed.
+Double-click `Start commando NOtes.bat` (Windows), or run `npm start` if Node.js is installed.
 
 - Opens [http://localhost:4173](http://localhost:4173)
 - No cloud API is present, so the app works entirely offline.
@@ -76,5 +76,5 @@ Clearing browser data removes the local cache, but cloud data can be fetched aga
 - `api/` — Vercel serverless endpoints
 - `lib/` — server HTTP and Blob helpers
 - `server.js` — local zero-dependency Node server
-- `KeeplyServer.cs` / `Start kaviii keep notes.bat` — Windows local launcher
+- `KeeplyServer.cs` / `Start commando NOtes.bat` — Windows local launcher
 - `vercel.json` — deployment headers and settings
